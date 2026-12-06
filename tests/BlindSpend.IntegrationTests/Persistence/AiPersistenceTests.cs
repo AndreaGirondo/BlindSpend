@@ -67,8 +67,40 @@ public class AiPersistenceTests(PostgresFixture fixture)
         var spending = await new BudgetQueries(readContext).GetSpendingAsync(
             [category.Id], new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), CancellationToken.None);
 
-        // Assert: exact and positive.
-        Assert.Equal(111.90m, spending);
+        // Assert: exact and positive, with the number of transactions it covers and their currency.
+        Assert.Equal(111.90m, spending.Total);
+        Assert.Equal(3, spending.TransactionCount);
+        Assert.Equal(["EUR"], spending.Currencies);
+    }
+
+    [Fact]
+    public async Task GetNetAmountAsync_SeveralCurrencies_ListsEachCurrency()
+    {
+        // Arrange: a far-future month nobody else uses.
+        var account = TestData.Account();
+        var day = new DateOnly(2096, 7, 10);
+        var inFrancs = new BlindSpend.Domain.Transactions.Transaction(
+            account.Id, "Fake", TestData.UniqueId(), -20.00m, "CHF", day, null, "CB SBB 10/07", null, null, null,
+            BlindSpend.Domain.Transactions.TransactionStatus.Booked);
+        await using (var context = fixture.CreateContext())
+        {
+            context.Accounts.Add(account);
+            context.Transactions.AddRange(
+                TestData.Transaction(account.Id, amount: 100.00m, bookingDate: day),
+                TestData.Transaction(account.Id, amount: -30.00m, bookingDate: day),
+                inFrancs);
+            await context.SaveChangesAsync();
+        }
+
+        await using var readContext = fixture.CreateContext();
+
+        // Act
+        var net = await new BudgetQueries(readContext).GetNetAmountAsync(
+            new DateOnly(2096, 7, 1), new DateOnly(2096, 7, 31), CancellationToken.None);
+
+        // Assert: BudgetFunctions refuses to add euros and francs together.
+        Assert.Equal(3, net.TransactionCount);
+        Assert.Equal(["CHF", "EUR"], net.Currencies);
     }
 
     [Fact]
@@ -141,7 +173,8 @@ public class AiPersistenceTests(PostgresFixture fixture)
             [Guid.CreateVersion7()], new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), CancellationToken.None);
 
         // Assert
-        Assert.Equal(0m, spending);
+        Assert.Equal(new AmountAggregate(0m, 0, []), spending with { Currencies = [] });
+        Assert.Empty(spending.Currencies);
     }
 
     private static BlindSpend.Domain.Transactions.Transaction Categorised(

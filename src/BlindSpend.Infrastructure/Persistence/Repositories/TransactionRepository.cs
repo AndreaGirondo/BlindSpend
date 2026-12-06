@@ -26,6 +26,12 @@ public class TransactionRepository(AppDbContext context) : ITransactionRepositor
             .ThenBy(t => t.Id)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<Transaction>> GetByCategorySourcesAsync(
+        IReadOnlyCollection<CategorySource> sources, CancellationToken cancellationToken) =>
+        await context.Transactions
+            .Where(t => t.CategorySource != null && sources.Contains(t.CategorySource.Value))
+            .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<Transaction>> GetUncategorisedAsync(CancellationToken cancellationToken) =>
         await context.Transactions
             .Where(t => t.CategorySource == null)

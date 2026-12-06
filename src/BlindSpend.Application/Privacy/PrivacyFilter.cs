@@ -4,13 +4,16 @@ using BlindSpend.Application.Assistant;
 using BlindSpend.Application.Categorisation;
 using BlindSpend.Domain.Categories;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 
 namespace BlindSpend.Application.Privacy;
 
 // The only component allowed to talk to the AI model (IChatClient).
 // Everything it sends is either the user's question, category names, function declarations,
 // rounded totals or, for categorisation, a merchant name alone. Every send is logged first.
-public class PrivacyFilter(IChatClient chatClient, TransparencyLogger transparencyLogger, TimeProvider timeProvider)
+// Its own logs never contain user data: no question, merchant, label or amount.
+public partial class PrivacyFilter(
+    IChatClient chatClient, TransparencyLogger transparencyLogger, TimeProvider timeProvider, ILogger<PrivacyFilter> logger)
     : IAiCategorySuggester
 {
     public const int MaxRounds = 4;
@@ -48,6 +51,7 @@ public class PrivacyFilter(IChatClient chatClient, TransparencyLogger transparen
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             // The AI is a last resort: if it is down, the transaction simply stays uncategorised.
+            LogCategorisationFailed(logger, exception.GetType().Name);
             return null;
         }
     }
@@ -66,7 +70,9 @@ public class PrivacyFilter(IChatClient chatClient, TransparencyLogger transparen
         var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
         var system =
             "You are BlindSpend, a budgeting assistant. You never see the user's transactions. " +
-            "To answer, call the functions provided; their amounts are rounded, so say \"about\". " +
+            "To answer, call the functions provided. Their amounts are rounded, so say \"about\", " +
+            "and come with an ISO 4217 currency code: always use that currency. " +
+            "When you get spentLessThan instead of totalSpent, the exact total is private: say \"less than\" that amount, never \"about\". " +
             "If no function fits, say you cannot answer. Answer briefly, in the user's language. " +
             $"Today is {today:yyyy-MM-dd}. The user's categories: {string.Join(", ", categoryNames)}.";
 
@@ -100,23 +106,43 @@ public class PrivacyFilter(IChatClient chatClient, TransparencyLogger transparen
             }
         }
 
+        LogTooManyRounds(logger, MaxRounds);
         return new AssistantAnswer("Sorry, I could not answer this question.", logIds);
     }
 
-    // The single place where a budget result becomes text for the model: rounded, aggregated, no ids.
+    // The single place where a budget result becomes text for the model: aggregated, rounded, no ids.
+    // A total over fewer than 3 transactions would reveal them almost exactly: only an upper bound is sent.
     public static string ToModelPayload(BudgetResult result) => result switch
     {
+        SpendingResult { TransactionCount: 0 } s => JsonSerializer.Serialize(new
+        {
+            category = s.Category,
+            period = s.Period,
+            totalSpent = 0m,
+            currency = s.Currency,
+            rounded = true,
+        }),
+        SpendingResult { TransactionCount: < PrivacyRounding.MinTransactionsForTotal } s => JsonSerializer.Serialize(new
+        {
+            category = s.Category,
+            period = s.Period,
+            spentLessThan = PrivacyRounding.UpperBound(s.Total),
+            currency = s.Currency,
+            rounded = true,
+        }),
         SpendingResult s => JsonSerializer.Serialize(new
         {
             category = s.Category,
             period = s.Period,
             totalSpent = PrivacyRounding.Round(s.Total),
+            currency = s.Currency,
             rounded = true,
         }),
         MarginResult m => JsonSerializer.Serialize(new
         {
             period = m.Period,
             remainingAfterExpenses = PrivacyRounding.Round(m.Margin),
+            currency = m.Currency,
             rounded = true,
         }),
         FunctionError e => JsonSerializer.Serialize(new { error = e.Message }),
@@ -130,10 +156,10 @@ public class PrivacyFilter(IChatClient chatClient, TransparencyLogger transparen
         {
             return await chatClient.GetResponseAsync(messages, options, cancellationToken);
         }
-        catch (Exception exception) when (exception is not AiUnavailableException
-            && (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested))
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            throw new AiUnavailableException("The AI model could not be reached.", exception);
+            LogAssistantUnavailable(logger, exception.GetType().Name);
+            throw exception as AiUnavailableException ?? new AiUnavailableException("The AI model could not be reached.", exception);
         }
     }
 
@@ -149,4 +175,15 @@ public class PrivacyFilter(IChatClient chatClient, TransparencyLogger transparen
                     IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
                     var other => other.ToString(),
                 }));
+
+    // Source-generated logging: no boxing, no string formatting when the level is off.
+    // Only the exception type is logged: an exception message could echo what was sent.
+    [LoggerMessage(Level = LogLevel.Warning, Message = "AI categorisation failed ({ExceptionType}): the merchant stays uncategorised.")]
+    private static partial void LogCategorisationFailed(ILogger logger, string exceptionType);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "AI assistant unavailable ({ExceptionType}).")]
+    private static partial void LogAssistantUnavailable(ILogger logger, string exceptionType);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "AI assistant stopped after {MaxRounds} rounds of function calls.")]
+    private static partial void LogTooManyRounds(ILogger logger, int maxRounds);
 }

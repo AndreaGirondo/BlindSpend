@@ -33,6 +33,10 @@ public class CategoryCorrectionServiceTests
         _transactionRepository
             .Setup(r => r.GetTrainingSetAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
+        _transactionRepository
+            .Setup(r => r.GetByCategorySourcesAsync(It.IsAny<IReadOnlyCollection<CategorySource>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyCollection<CategorySource> sources, CancellationToken _) =>
+                _transactions.Where(t => t.CategorySource is { } source && sources.Contains(source)).ToList());
 
         Guid[] known = [Groceries.Id, Restaurants.Id, Housing.Id, Banking.Id];
         _categoryRepository
@@ -61,6 +65,7 @@ public class CategoryCorrectionServiceTests
             _transactionRepository.Object,
             _categoryRepository.Object,
             _ruleRepository.Object,
+            _categorisationData.Object,
             _unitOfWork.Object,
             new CategorisationService(_transactionRepository.Object, _categorisationData.Object, new Mock<ICategoryClassifier>().Object, new Mock<IAiCategorySuggester>().Object, _unitOfWork.Object));
 
@@ -201,5 +206,92 @@ public class CategoryCorrectionServiceTests
 
         // Assert: the new rule must be in the database before the chain reads the rules.
         Assert.Equal(["save", "categorise", "save"], _calls);
+    }
+
+    // ---- A new rule outranks earlier ML.NET and AI guesses ----
+
+    [Theory]
+    [InlineData(CategorySource.ML)]
+    [InlineData(CategorySource.AI)]
+    public async Task CorrectAsync_SameMerchantGuessedByMlOrAi_IsRecategorisedByTheNewRule(CategorySource guessedBy)
+    {
+        // Arrange: a lower level had guessed Restaurants for the same market.
+        var corrected = Stored("CB SQ *MARCHE BIO 20/11");
+        var guessed = Stored("CB SQ *MARCHE BIO 27/11");
+        guessed.AssignCategory(Restaurants.Id, guessedBy);
+
+        // Act
+        var result = await CorrectAsync(corrected.Id, Groceries.Id);
+
+        // Assert: user rules rank above ML.NET and the AI in the chain.
+        Assert.Equal(Groceries.Id, guessed.CategoryId);
+        Assert.Equal(CategorySource.Rule, guessed.CategorySource);
+        Assert.Equal(1, result.OtherTransactionsCategorised);
+    }
+
+    [Fact]
+    public async Task CorrectAsync_RuleChangesCategory_ItsTransactionsFollow()
+    {
+        // Arrange: the market's rule pointed to Restaurants; the user now says Groceries.
+        _rules.Add(new CategoryRule("SQ *MARCHE BIO", Restaurants.Id));
+        var corrected = Stored("CB SQ *MARCHE BIO 20/11");
+        var byOldRule = Stored("CB SQ *MARCHE BIO 27/11");
+        byOldRule.AssignCategory(Restaurants.Id, CategorySource.Rule);
+
+        // Act
+        await CorrectAsync(corrected.Id, Groceries.Id);
+
+        // Assert
+        Assert.Equal(Groceries.Id, byOldRule.CategoryId);
+        Assert.Equal(CategorySource.Rule, byOldRule.CategorySource);
+    }
+
+    [Theory]
+    [InlineData(CategorySource.Provider)]
+    [InlineData(CategorySource.Mcc)]
+    public async Task CorrectAsync_SameMerchantCategorisedByBankOrMcc_IsLeftAlone(CategorySource source)
+    {
+        // Arrange: levels 1 and 2 rank above user rules.
+        var corrected = Stored("CB SQ *MARCHE BIO 20/11");
+        var byBank = Stored("CB SQ *MARCHE BIO 27/11");
+        byBank.AssignCategory(Restaurants.Id, source);
+
+        // Act
+        await CorrectAsync(corrected.Id, Groceries.Id);
+
+        // Assert
+        Assert.Equal(Restaurants.Id, byBank.CategoryId);
+        Assert.Equal(source, byBank.CategorySource);
+    }
+
+    [Fact]
+    public async Task CorrectAsync_OtherUserCorrections_AreNeverChanged()
+    {
+        // Arrange
+        var corrected = Stored("CB SQ *MARCHE BIO 20/11");
+        var otherCorrection = Stored("CB SQ *MARCHE BIO 27/11");
+        otherCorrection.SetUserCategory(Restaurants.Id);
+
+        // Act
+        await CorrectAsync(corrected.Id, Groceries.Id);
+
+        // Assert: a User category is final.
+        Assert.Equal(Restaurants.Id, otherCorrection.CategoryId);
+        Assert.Equal(CategorySource.User, otherCorrection.CategorySource);
+    }
+
+    [Fact]
+    public async Task CorrectAsync_GuessForAnotherMerchant_IsLeftAlone()
+    {
+        // Arrange
+        var corrected = Stored("CB SQ *MARCHE BIO 20/11");
+        var otherMerchant = Stored("CB PAYPAL *ONLINESHOP 21/11");
+        otherMerchant.AssignCategory(Restaurants.Id, CategorySource.ML);
+
+        // Act
+        await CorrectAsync(corrected.Id, Groceries.Id);
+
+        // Assert
+        Assert.Equal(CategorySource.ML, otherMerchant.CategorySource);
     }
 }

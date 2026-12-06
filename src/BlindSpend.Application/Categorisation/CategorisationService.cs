@@ -59,12 +59,12 @@ public class CategorisationService(
     }
 
     // Level 5, last resort: the AI gets the merchant name alone, once per merchant.
-    // Transactions without a merchant name (e.g. a private landlord) are never sent.
+    // Only card payments with a merchant name are sent: never a transfer or a direct debit.
     private async Task AskAiAsync(
         IReadOnlyList<Transaction> transactions, IReadOnlyList<Category> categories, CancellationToken cancellationToken)
     {
         var byMerchant = transactions
-            .Where(t => t.CategorySource is null && !string.IsNullOrWhiteSpace(t.Merchant))
+            .Where(t => t.CategorySource is null && !string.IsNullOrWhiteSpace(t.Merchant) && CardPayment.Is(t))
             .GroupBy(t => t.Merchant!.Trim(), StringComparer.OrdinalIgnoreCase)
             .Take(MaxAiMerchantsPerRun);
 

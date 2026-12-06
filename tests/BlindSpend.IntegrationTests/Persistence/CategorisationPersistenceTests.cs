@@ -142,4 +142,43 @@ public class CategorisationPersistenceTests(PostgresFixture fixture)
         Assert.Contains(bySource[CategorySource.Rule], ids);
         Assert.Contains(bySource[CategorySource.User], ids);
     }
+
+    // ---- TransactionRepository.GetByCategorySourcesAsync ----
+
+    [Fact]
+    public async Task GetByCategorySourcesAsync_MlAndAi_ReturnsOnlyThoseAndTracksThem()
+    {
+        // Arrange
+        var account = TestData.Account();
+        var byMl = TestData.Transaction(account.Id);
+        byMl.AssignCategory(ReferenceData.CategoryIds.Groceries, CategorySource.ML);
+        var byAi = TestData.Transaction(account.Id);
+        byAi.AssignCategory(ReferenceData.CategoryIds.Groceries, CategorySource.AI);
+        var byUser = TestData.Transaction(account.Id);
+        byUser.SetUserCategory(ReferenceData.CategoryIds.Groceries);
+        await using (var context = fixture.CreateContext())
+        {
+            context.Accounts.Add(account);
+            context.Transactions.AddRange(byMl, byAi, byUser, TestData.Transaction(account.Id));
+            await context.SaveChangesAsync();
+        }
+
+        // Act
+        await using (var context = fixture.CreateContext())
+        {
+            var found = (await new TransactionRepository(context)
+                    .GetByCategorySourcesAsync([CategorySource.ML, CategorySource.AI], CancellationToken.None))
+                .Where(t => t.AccountId == account.Id)
+                .ToList();
+
+            // Assert: only the guesses, and a change on them is saved (the correction service relies on it).
+            Assert.Equal(new[] { byMl.Id, byAi.Id }.Order(), found.Select(t => t.Id).Order());
+            found.Single(t => t.Id == byMl.Id).AssignCategory(ReferenceData.CategoryIds.Housing, CategorySource.Rule);
+            await context.SaveChangesAsync();
+        }
+
+        await using var readContext = fixture.CreateContext();
+        var saved = await readContext.Transactions.SingleAsync(t => t.Id == byMl.Id);
+        Assert.Equal(CategorySource.Rule, saved.CategorySource);
+    }
 }

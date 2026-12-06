@@ -300,6 +300,21 @@ public class CategorisationServiceTests
         _ai.Verify(a => a.SuggestCategoryAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<Category>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Theory]
+    [InlineData("VIR SEPA JEAN DUPONT", "Jean Dupont")]                 // transfer to a friend
+    [InlineData("PRLV SEPA LOYER SCI DUPONT", "SCI Dupont")]           // direct debit to a landlord
+    public async Task CategoriseAsync_TransferOrDirectDebitWithAMerchantName_IsNeverSentToTheAi(string rawLabel, string merchant)
+    {
+        // Arrange: for these, the bank's "merchant" can be a person's name.
+        Uncategorised(rawLabel, merchant: merchant);
+
+        // Act
+        await CategoriseAsync();
+
+        // Assert
+        _ai.Verify(a => a.SuggestCategoryAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<Category>>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [Fact]
     public async Task CategoriseAsync_EarlierLevelAnswers_IsNotSentToTheAi()
     {

@@ -45,4 +45,25 @@ public class PrivacyRoundingTests
         Assert.NotEqual(amount, rounded);
         Assert.Equal(decimal.Truncate(rounded), rounded);
     }
+
+    [Theory]
+    [InlineData("4.88", "10")]
+    [InlineData("10.00", "25")]        // strictly above: never equal to the amount
+    [InlineData("34.51", "50")]
+    [InlineData("112.48", "250")]
+    [InlineData("2850.00", "5000")]
+    [InlineData("23000.00", "30000")]  // beyond the last bound: next ten thousand
+    [InlineData("-34.51", "50")]       // a bound is always positive
+    public void UpperBound_Amount_ReturnsTheNextBoundAbove(string amountText, string expectedText)
+    {
+        // Arrange
+        var amount = decimal.Parse(amountText, System.Globalization.CultureInfo.InvariantCulture);
+        var expected = decimal.Parse(expectedText, System.Globalization.CultureInfo.InvariantCulture);
+
+        // Act
+        var bound = PrivacyRounding.UpperBound(amount);
+
+        // Assert
+        Assert.Equal(expected, bound);
+    }
 }

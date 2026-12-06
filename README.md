@@ -21,6 +21,8 @@ The language model only understands the question and picks which function to cal
 - The model never writes SQL: it can only call **typed C# functions** such as `GetSpending(category, period)`.
 - Everything sent to the model goes through a single `PrivacyFilter`, and every send is logged so the user can see exactly what the AI received.
 - IBANs are masked (`FR76 •••• 1234`) as soon as they leave the bank provider.
+- A total over fewer than 3 transactions would reveal them: the AI then only gets an upper bound ("less than 50 EUR").
+- Categorisation by the AI (last resort) uses the merchant name of card payments only, never transfers or direct debits, where the "merchant" can be a person.
 
 ## Architecture
 

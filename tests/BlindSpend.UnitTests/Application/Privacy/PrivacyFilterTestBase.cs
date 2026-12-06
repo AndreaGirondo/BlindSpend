@@ -32,6 +32,9 @@ public abstract class PrivacyFilterTestBase
         var time = new FixedTimeProvider(new DateTimeOffset(Today.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero));
         var logger = new TransparencyLogger(repository.Object, new Mock<IUnitOfWork>().Object, time);
 
-        return new PrivacyFilter(Chat, logger, time);
+        return new PrivacyFilter(Chat, logger, time, AppLog);
     }
+
+    // The application log (not the transparency log): it must never contain user data.
+    protected CapturingLogger<PrivacyFilter> AppLog { get; } = new();
 }

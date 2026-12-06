@@ -98,6 +98,23 @@ public class PrivacyFilterCategorisationTests : PrivacyFilterTestBase
     }
 
     [Fact]
+    public async Task SuggestCategoryAsync_ModelUnreachable_LogsAWarningWithoutTheMerchant()
+    {
+        // Arrange
+        Chat.ExceptionToThrow = new HttpRequestException("Connection refused");
+
+        // Act
+        await SuggestAsync("Marche Bio");
+
+        // Assert: the failure is visible in the Aspire dashboard, the merchant is not.
+        var entry = Assert.Single(AppLog.Entries);
+        Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Warning, entry.Level);
+        Assert.Contains("HttpRequestException", entry.Message);
+        Assert.DoesNotContain("Marche", entry.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(entry.Exception);
+    }
+
+    [Fact]
     public async Task SuggestCategoryAsync_ModelNotConfigured_ReturnsNull()
     {
         // Arrange

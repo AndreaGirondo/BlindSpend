@@ -41,6 +41,7 @@ public class CategoryCorrectionEndToEndTests(PostgresFixture fixture)
             new TransactionRepository(context),
             new CategoryRepository(context),
             new CategoryRuleRepository(context),
+            new CategorisationDataRepository(context),
             new UnitOfWork(context),
             Categorisation(context));
         return await service.CorrectAsync(transactionId, categoryId, CancellationToken.None);

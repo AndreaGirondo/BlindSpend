@@ -49,9 +49,15 @@ public class BudgetFunctions(ICategorisationDataRepository categorisationData, I
             return new FunctionError("Unknown category. Use one of the user's category names.");
         }
 
-        var total = await queries.GetSpendingAsync(
+        var spending = await queries.GetSpendingAsync(
             WithSubCategories(category, categories), month.From, month.To, cancellationToken);
-        return new SpendingResult(category.Name, month.ToString(), total);
+        if (spending.Currencies.Count > 1)
+        {
+            return MixedCurrencies;
+        }
+
+        return new SpendingResult(
+            category.Name, month.ToString(), spending.Total, spending.TransactionCount, spending.Currencies.FirstOrDefault());
     }
 
     private async Task<BudgetResult> GetMonthlyMarginAsync(string? period, CancellationToken cancellationToken)
@@ -61,8 +67,15 @@ public class BudgetFunctions(ICategorisationDataRepository categorisationData, I
             return new FunctionError("Period must be a month formatted yyyy-MM.");
         }
 
-        return new MarginResult(month.ToString(), await queries.GetNetAmountAsync(month.From, month.To, cancellationToken));
+        var net = await queries.GetNetAmountAsync(month.From, month.To, cancellationToken);
+        return net.Currencies.Count > 1
+            ? MixedCurrencies
+            : new MarginResult(month.ToString(), net.Total, net.Currencies.FirstOrDefault());
     }
+
+    // No conversion in V1: adding euros and francs would give a meaningless number.
+    private static readonly FunctionError MixedCurrencies =
+        new("Transactions are in several currencies: totals across currencies are not supported yet.");
 
     // "Transport" includes its sub-category "Fuel", at any depth.
     private static List<Guid> WithSubCategories(Category root, IReadOnlyList<Category> all)

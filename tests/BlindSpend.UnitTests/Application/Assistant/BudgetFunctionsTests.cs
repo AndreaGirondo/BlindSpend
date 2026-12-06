@@ -14,6 +14,8 @@ public class BudgetFunctionsTests
 
     private readonly Mock<ICategorisationDataRepository> _categorisationData = new();
     private readonly Mock<IBudgetQueries> _queries = new();
+    private AmountAggregate _spending = new(312.40m, 7, ["EUR"]);
+    private AmountAggregate _net = new(1098.27m, 40, ["EUR"]);
 
     public BudgetFunctionsTests()
     {
@@ -22,10 +24,10 @@ public class BudgetFunctionsTests
             .ReturnsAsync(new CategorisationData([Transport, Fuel, Restaurants], [], []));
         _queries
             .Setup(q => q.GetSpendingAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(312.40m);
+            .ReturnsAsync(() => _spending);
         _queries
             .Setup(q => q.GetNetAmountAsync(It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(1098.27m);
+            .ReturnsAsync(() => _net);
     }
 
     private Task<BudgetResult> ExecuteAsync(string name, params (string Key, string? Value)[] arguments) =>
@@ -42,7 +44,7 @@ public class BudgetFunctionsTests
         var result = await ExecuteAsync(BudgetFunctions.GetSpending, ("category", "Restaurants"), ("period", "2026-11"));
 
         // Assert: exact here; PrivacyFilter rounds it before the AI sees it.
-        Assert.Equal(new SpendingResult("Restaurants", "2026-11", 312.40m), result);
+        Assert.Equal(new SpendingResult("Restaurants", "2026-11", 312.40m, 7, "EUR"), result);
         _queries.Verify(q => q.GetSpendingAsync(
             It.Is<IReadOnlyCollection<Guid>>(ids => ids.SequenceEqual(new[] { Restaurants.Id })),
             new DateOnly(2026, 11, 1),
@@ -110,7 +112,7 @@ public class BudgetFunctionsTests
         var result = await ExecuteAsync(BudgetFunctions.GetMonthlyMargin, ("period", "2026-11"));
 
         // Assert
-        Assert.Equal(new MarginResult("2026-11", 1098.27m), result);
+        Assert.Equal(new MarginResult("2026-11", 1098.27m, "EUR"), result);
     }
 
     // ---- Unknown functions and declarations ----
@@ -133,5 +135,46 @@ public class BudgetFunctionsTests
 
         // Assert
         Assert.Equal([BudgetFunctions.GetSpending, BudgetFunctions.GetMonthlyMargin], names);
+    }
+
+    // ---- Currencies ----
+
+    [Fact]
+    public async Task ExecuteAsync_SpendingInSeveralCurrencies_ReturnsErrorInsteadOfAMeaninglessSum()
+    {
+        // Arrange
+        _spending = new AmountAggregate(130m, 4, ["CHF", "EUR"]);
+
+        // Act
+        var result = await ExecuteAsync(BudgetFunctions.GetSpending, ("category", "Restaurants"), ("period", "2026-11"));
+
+        // Assert
+        Assert.Contains("several currencies", Assert.IsType<FunctionError>(result).Message);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_MarginInSeveralCurrencies_ReturnsError()
+    {
+        // Arrange
+        _net = new AmountAggregate(800m, 30, ["CHF", "EUR"]);
+
+        // Act
+        var result = await ExecuteAsync(BudgetFunctions.GetMonthlyMargin, ("period", "2026-11"));
+
+        // Assert
+        Assert.IsType<FunctionError>(result);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_NothingSpent_ReturnsZeroWithoutCurrency()
+    {
+        // Arrange
+        _spending = new AmountAggregate(0m, 0, []);
+
+        // Act
+        var result = await ExecuteAsync(BudgetFunctions.GetSpending, ("category", "Restaurants"), ("period", "2026-11"));
+
+        // Assert
+        Assert.Equal(new SpendingResult("Restaurants", "2026-11", 0m, 0, null), result);
     }
 }

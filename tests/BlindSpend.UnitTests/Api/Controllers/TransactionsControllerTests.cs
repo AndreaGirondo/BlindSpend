@@ -26,6 +26,9 @@ public class TransactionsControllerTests
             .Setup(r => r.GetUncategorisedAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
         transactions
+            .Setup(r => r.GetByCategorySourcesAsync(It.IsAny<IReadOnlyCollection<CategorySource>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        transactions
             .Setup(r => r.GetByPeriodAsync(It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((DateOnly from, DateOnly to, CancellationToken _) =>
                 _transactions.Where(t => t.BookingDate >= from && t.BookingDate <= to).ToList());
@@ -46,6 +49,7 @@ public class TransactionsControllerTests
             transactions.Object,
             categories.Object,
             new Mock<ICategoryRuleRepository>().Object,
+            categorisationData.Object,
             unitOfWork.Object,
             new CategorisationService(transactions.Object, categorisationData.Object, new Mock<ICategoryClassifier>().Object, new Mock<IAiCategorySuggester>().Object, unitOfWork.Object));
 

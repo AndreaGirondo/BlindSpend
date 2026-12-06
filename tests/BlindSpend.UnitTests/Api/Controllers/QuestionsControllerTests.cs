@@ -10,6 +10,7 @@ using BlindSpend.UnitTests.TestDoubles;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace BlindSpend.UnitTests.Api.Controllers;
@@ -26,7 +27,7 @@ public class QuestionsControllerTests
         var time = new FixedTimeProvider(new DateTimeOffset(2026, 12, 4, 9, 0, 0, TimeSpan.Zero));
         var logger = new TransparencyLogger(new Mock<IAiExchangeLogRepository>().Object, new Mock<IUnitOfWork>().Object, time);
         var assistant = new AssistantService(
-            new PrivacyFilter(chatClient, logger, time),
+            new PrivacyFilter(chatClient, logger, time, NullLogger<PrivacyFilter>.Instance),
             new BudgetFunctions(categorisationData.Object, new Mock<IBudgetQueries>().Object),
             categorisationData.Object);
 

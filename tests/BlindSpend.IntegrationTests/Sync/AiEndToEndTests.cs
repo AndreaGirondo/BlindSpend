@@ -11,6 +11,7 @@ using BlindSpend.Infrastructure.Persistence.Seed;
 using BlindSpend.IntegrationTests.Persistence;
 using BlindSpend.IntegrationTests.TestDoubles;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BlindSpend.IntegrationTests.Sync;
 
@@ -28,7 +29,10 @@ public class AiEndToEndTests(PostgresFixture fixture)
     {
         var time = FixedTimeProvider.On(Today);
         return new PrivacyFilter(
-            _chat, new TransparencyLogger(new AiExchangeLogRepository(context), new UnitOfWork(context), time), time);
+            _chat,
+            new TransparencyLogger(new AiExchangeLogRepository(context), new UnitOfWork(context), time),
+            time,
+            NullLogger<PrivacyFilter>.Instance);
     }
 
     private async Task SyncAsync()
@@ -117,11 +121,12 @@ public class AiEndToEndTests(PostgresFixture fixture)
 
         // Assert: compute the exact total the way the database does, then check the model only saw it rounded.
         await using var readContext = fixture.CreateContext();
-        var exact = -await readContext.Transactions
+        var november = readContext.Transactions
             .Where(t => t.CategoryId == ReferenceData.CategoryIds.Restaurants && t.Amount < 0
-                && t.BookingDate >= new DateOnly(2026, 11, 1) && t.BookingDate <= new DateOnly(2026, 11, 30))
-            .SumAsync(t => t.Amount);
-        var expectedPayload = PrivacyFilter.ToModelPayload(new SpendingResult("Restaurants", "2026-11", exact));
+                && t.BookingDate >= new DateOnly(2026, 11, 1) && t.BookingDate <= new DateOnly(2026, 11, 30));
+        var exact = -await november.SumAsync(t => t.Amount);
+        var count = await november.CountAsync();
+        var expectedPayload = PrivacyFilter.ToModelPayload(new SpendingResult("Restaurants", "2026-11", exact, count, "EUR"));
 
         var sent = string.Join("\n", _chat.AllTextReceived);
         Assert.Contains(expectedPayload, sent);

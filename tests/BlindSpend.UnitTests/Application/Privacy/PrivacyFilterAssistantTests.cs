@@ -32,7 +32,7 @@ public class PrivacyFilterAssistantTests : PrivacyFilterTestBase
             Question,
             ["Groceries", "Restaurants"],
             BudgetFunctions.Declarations,
-            Execute(result ?? new SpendingResult("Restaurants", "2026-11", 312.40m)),
+            Execute(result ?? new SpendingResult("Restaurants", "2026-11", 312.40m, 7, "EUR")),
             CancellationToken.None);
 
     // ---- What the model receives ----
@@ -202,20 +202,20 @@ public class PrivacyFilterAssistantTests : PrivacyFilterTestBase
     public void ToModelPayload_SpendingResult_IsRoundedAndMarkedAsRounded()
     {
         // Act
-        var payload = PrivacyFilter.ToModelPayload(new SpendingResult("Restaurants", "2026-11", 312.40m));
+        var payload = PrivacyFilter.ToModelPayload(new SpendingResult("Restaurants", "2026-11", 312.40m, 7, "EUR"));
 
         // Assert
-        Assert.Equal("""{"category":"Restaurants","period":"2026-11","totalSpent":310,"rounded":true}""", payload);
+        Assert.Equal("""{"category":"Restaurants","period":"2026-11","totalSpent":310,"currency":"EUR","rounded":true}""", payload);
     }
 
     [Fact]
     public void ToModelPayload_MarginResult_IsRounded()
     {
         // Act
-        var payload = PrivacyFilter.ToModelPayload(new MarginResult("2026-11", 1098.27m));
+        var payload = PrivacyFilter.ToModelPayload(new MarginResult("2026-11", 1098.27m, "EUR"));
 
         // Assert
-        Assert.Equal("""{"period":"2026-11","remainingAfterExpenses":1100,"rounded":true}""", payload);
+        Assert.Equal("""{"period":"2026-11","remainingAfterExpenses":1100,"currency":"EUR","rounded":true}""", payload);
     }
 
     [Fact]
@@ -226,5 +226,94 @@ public class PrivacyFilterAssistantTests : PrivacyFilterTestBase
 
         // Assert
         Assert.Equal("""{"error":"Unknown category."}""", payload);
+    }
+
+    // ---- Few transactions: a "total" would reveal them, only an upper bound is sent ----
+
+    [Theory]
+    [InlineData(1, "34.51", 50)]
+    [InlineData(2, "112.48", 250)]
+    public void ToModelPayload_FewerThanThreeTransactions_SendsOnlyAnUpperBound(int count, string totalText, int upperBound)
+    {
+        // Arrange
+        var total = decimal.Parse(totalText, System.Globalization.CultureInfo.InvariantCulture);
+
+        // Act
+        var payload = PrivacyFilter.ToModelPayload(new SpendingResult("Restaurants", "2026-12", total, count, "EUR"));
+
+        // Assert: no rounded total that would be one restaurant bill in disguise.
+        Assert.Equal(
+            $$"""{"category":"Restaurants","period":"2026-12","spentLessThan":{{upperBound}},"currency":"EUR","rounded":true}""",
+            payload);
+        Assert.DoesNotContain("totalSpent\"", payload);
+    }
+
+    [Fact]
+    public void ToModelPayload_ThreeTransactions_SendsTheRoundedTotal()
+    {
+        // Act
+        var payload = PrivacyFilter.ToModelPayload(new SpendingResult("Restaurants", "2026-12", 104.20m, 3, "EUR"));
+
+        // Assert
+        Assert.Contains("\"totalSpent\":100", payload);
+    }
+
+    [Fact]
+    public void ToModelPayload_NoTransactions_SendsZero()
+    {
+        // Act
+        var payload = PrivacyFilter.ToModelPayload(new SpendingResult("Restaurants", "2026-12", 0m, 0, null));
+
+        // Assert
+        Assert.Equal("""{"category":"Restaurants","period":"2026-12","totalSpent":0,"currency":null,"rounded":true}""", payload);
+    }
+
+    [Fact]
+    public async Task AnswerAsync_Always_TellsTheModelToUseTheGivenCurrency()
+    {
+        // Arrange
+        Chat.RespondsWith("About 310 EUR.");
+
+        // Act
+        await AnswerAsync();
+
+        // Assert: the model once answered "dollars" when the currency was missing.
+        Assert.Contains("ISO 4217 currency code", Chat.Requests[0][0].Text);
+        Assert.Contains("spentLessThan", Chat.Requests[0][0].Text);
+    }
+
+    // ---- Application logs: warnings, never user data ----
+
+    [Fact]
+    public async Task AnswerAsync_ModelUnreachable_LogsAWarningWithoutTheQuestion()
+    {
+        // Arrange
+        Chat.ExceptionToThrow = new HttpRequestException("Connection refused");
+
+        // Act
+        await Assert.ThrowsAsync<AiUnavailableException>(() => AnswerAsync());
+
+        // Assert
+        var entry = Assert.Single(AppLog.Entries);
+        Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Warning, entry.Level);
+        Assert.Contains("HttpRequestException", entry.Message);
+        Assert.DoesNotContain("restaurants", entry.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(entry.Exception); // an exception message could echo what was sent
+    }
+
+    [Fact]
+    public async Task AnswerAsync_TooManyRounds_LogsAWarning()
+    {
+        // Arrange
+        for (var i = 0; i < PrivacyFilter.MaxRounds; i++)
+        {
+            Chat.RespondsWithFunctionCall(BudgetFunctions.GetSpending, RestaurantsArgs, $"call-{i}");
+        }
+
+        // Act
+        await AnswerAsync();
+
+        // Assert
+        Assert.Contains(AppLog.Entries, e => e.Message.Contains("rounds of function calls", StringComparison.Ordinal));
     }
 }
