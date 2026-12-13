@@ -272,6 +272,23 @@ public class SyncServiceTests
     }
 
     [Fact]
+    public async Task SyncAsync_PendingNowBookedWithAnotherAmount_TakesTheBanksFinalAmountAndValueDate()
+    {
+        // Arrange: stored as pending at -42.50, the bank books it at -46.75 (tip added).
+        BankHasAccount();
+        var account = StoredAccount();
+        var stored = StoredTransaction(account, "tx-1", TransactionStatus.Pending);
+        BankHasTransactions(BankAccountId, BankTransaction("tx-1", TransactionStatus.Booked, amount: -46.75m));
+
+        // Act
+        await SyncAsync();
+
+        // Assert
+        Assert.Equal(-46.75m, stored.Amount);
+        Assert.Equal(new DateOnly(2026, 11, 20), stored.ValueDate);
+    }
+
+    [Fact]
     public async Task SyncAsync_PendingStillPending_StaysPending()
     {
         // Arrange

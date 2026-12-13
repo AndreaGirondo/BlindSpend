@@ -53,7 +53,7 @@ public class SyncService(
                 {
                     if (existing.Status == TransactionStatus.Pending && bankTransaction.Status == TransactionStatus.Booked)
                     {
-                        existing.MarkAsBooked();
+                        existing.Book(bankTransaction.Amount, bankTransaction.ValueDate);
                         transactionsBooked++;
                     }
 

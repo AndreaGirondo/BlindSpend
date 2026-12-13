@@ -130,6 +130,18 @@ public class Transaction
         CategorySource = Categories.CategorySource.User;
     }
 
-    // Idempotent: sync may receive the same booked transaction several times.
-    public void MarkAsBooked() => Status = TransactionStatus.Booked;
+    // The bank confirms a pending transaction with its final amount (a tip, a currency conversion
+    // can change it) and its value date. A booked transaction is final: booking it again changes nothing,
+    // since sync may receive the same booked transaction several times.
+    public void Book(decimal finalAmount, DateOnly? valueDate)
+    {
+        if (Status == TransactionStatus.Booked)
+        {
+            return;
+        }
+
+        Amount = finalAmount;
+        ValueDate = valueDate;
+        Status = TransactionStatus.Booked;
+    }
 }

@@ -142,7 +142,7 @@ cd src/BlindSpend.Web; npm run generate:api; npm test; npm run lint   # front en
 - [ ] **Next:** Tink sandbox provider (map its transaction type so `CardPayment.Is` no longer relies on the "CB" label prefix)
 - [ ] Known limitation: no currency conversion (totals across currencies are refused, not converted)
 - [ ] Known limitation: no authentication yet — required before any deployment
-- [ ] Known limitation: a pending transaction keeps its amount and value date when it becomes booked
+- [x] A pending transaction takes the bank's final amount and value date when it becomes booked (`Transaction.Book`)
 - [x] Root README (pitch, privacy model, architecture, status) — keep its Status section in sync with this list
 - [ ] Azure deployment (`azd`, Container Apps, Key Vault, App Configuration...) — see "Azure strategy"
 

@@ -456,31 +456,67 @@ public class TransactionTests
         Assert.Null(transaction.CategoryId);
     }
 
-    // ---- MarkAsBooked ----
+    // ---- Book ----
 
     [Fact]
-    public void MarkAsBooked_Pending_SetsBooked()
+    public void Book_Pending_SetsBookedWithTheFinalAmountAndValueDate()
     {
-        // Arrange
-        var transaction = CreateTransaction(status: TransactionStatus.Pending);
+        // Arrange: a 42.50 card payment, finally booked at 46.75 (tip added).
+        var transaction = CreateTransaction(amount: -42.50m, valueDate: null, status: TransactionStatus.Pending);
+        var valueDate = new DateOnly(2026, 11, 30);
 
         // Act
-        transaction.MarkAsBooked();
+        transaction.Book(-46.75m, valueDate);
 
         // Assert
         Assert.Equal(TransactionStatus.Booked, transaction.Status);
+        Assert.Equal(-46.75m, transaction.Amount);
+        Assert.Equal(valueDate, transaction.ValueDate);
     }
 
     [Fact]
-    public void MarkAsBooked_AlreadyBooked_StaysBooked()
+    public void Book_PendingWithoutValueDateFromBank_KeepsValueDateEmpty()
     {
         // Arrange
-        var transaction = CreateTransaction(status: TransactionStatus.Booked);
+        var transaction = CreateTransaction(valueDate: null, status: TransactionStatus.Pending);
 
         // Act
-        transaction.MarkAsBooked();
+        transaction.Book(-42.50m, valueDate: null);
 
         // Assert
         Assert.Equal(TransactionStatus.Booked, transaction.Status);
+        Assert.Null(transaction.ValueDate);
+    }
+
+    [Fact]
+    public void Book_AlreadyBooked_ChangesNothing()
+    {
+        // Arrange: a booked transaction is final.
+        var valueDate = new DateOnly(2026, 11, 29);
+        var transaction = CreateTransaction(amount: -42.50m, valueDate: valueDate, status: TransactionStatus.Booked);
+
+        // Act
+        transaction.Book(-99.99m, new DateOnly(2026, 12, 15));
+
+        // Assert
+        Assert.Equal(TransactionStatus.Booked, transaction.Status);
+        Assert.Equal(-42.50m, transaction.Amount);
+        Assert.Equal(valueDate, transaction.ValueDate);
+    }
+
+    [Fact]
+    public void Book_Pending_KeepsItsCategory()
+    {
+        // Arrange
+        var transaction = CreateTransaction(status: TransactionStatus.Pending);
+        var categoryId = Guid.CreateVersion7();
+        transaction.SetUserCategory(categoryId);
+
+        // Act
+        transaction.Book(-46.75m, new DateOnly(2026, 11, 30));
+
+        // Assert
+        Assert.Equal(categoryId, transaction.CategoryId);
+        Assert.Equal(CategorySource.User, transaction.CategorySource);
     }
 }

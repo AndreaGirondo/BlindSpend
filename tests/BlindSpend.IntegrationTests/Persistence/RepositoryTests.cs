@@ -137,7 +137,7 @@ public class RepositoryTests(PostgresFixture fixture)
         {
             var loaded = await new TransactionRepository(context)
                 .GetByAccountAsync(accountId, transaction.BookingDate, transaction.BookingDate, CancellationToken.None);
-            Assert.Single(loaded).MarkAsBooked();
+            Assert.Single(loaded).Book(-46.75m, new DateOnly(2026, 11, 30));
             await new UnitOfWork(context).SaveChangesAsync(CancellationToken.None);
         }
 
@@ -145,6 +145,8 @@ public class RepositoryTests(PostgresFixture fixture)
         await using var readContext = fixture.CreateContext();
         var saved = await readContext.Transactions.SingleAsync(t => t.Id == transaction.Id);
         Assert.Equal(TransactionStatus.Booked, saved.Status);
+        Assert.Equal(-46.75m, saved.Amount);
+        Assert.Equal(new DateOnly(2026, 11, 30), saved.ValueDate);
     }
 
     [Fact]
