@@ -139,9 +139,10 @@ cd src/BlindSpend.Web; npm run generate:api; npm test; npm run lint   # front en
 - [x] Endpoints: `POST /api/questions`, `GET /api/transparency-log`; Ollama (`llama3.2`) in Aspire via connection string `chat`; without it, `UnavailableChatClient` (level 5 skipped, assistant returns 503)
 - [x] React front end (`src/BlindSpend.Web`, run by Aspire): spending dashboard + sync, transactions with corrections, assistant with "what the AI received", transparency log; read endpoints `GET /api/categories`, `/api/transactions?month=`, `/api/spending?month=`; CI job `web` (types up to date, lint, typecheck, tests, build)
 - [x] Privacy hardening: upper bound below 3 transactions, currency in every payload (mixed currencies refused), AI categorisation for card payments only, warnings logged without user data; a corrected rule now re-categorises matching ML, AI and rule-based transactions
-- [ ] **Next:** Tink sandbox provider (map its transaction type so `CardPayment.Is` no longer relies on the "CB" label prefix)
+- [ ] Tink sandbox provider (map its transaction type so `CardPayment.Is` no longer relies on the "CB" label prefix)
 - [ ] Known limitation: no currency conversion (totals across currencies are refused, not converted)
-- [ ] Known limitation: no authentication yet — required before any deployment
+- [x] Authentication, step 1 (`Api/Security`, `AuthController`, `AppUser` in Infrastructure): ASP.NET Core Identity + session cookie, `X-BlindSpend-Csrf` header required on every non-GET request (`CsrfHeaderMiddleware`), lockout after 5 failures, fallback policy = signed in. Public routes are listed in `EndpointProtectionTests`. `ApiApplication.Build` is shared by `Program.cs` and the HTTP tests (`ApiFixture`)
+- [ ] **Authentication, step 2 (next):** per-user data — `UserId` on accounts, rules and AI log, EF Core global query filter, unique indexes per user, one ML.NET model per user. Until then every signed-in user sees the same data: required before any deployment
 - [x] A pending transaction takes the bank's final amount and value date when it becomes booked (`Transaction.Book`)
 - [x] Root README (pitch, privacy model, architecture, status) — keep its Status section in sync with this list
 - [ ] Azure deployment (`azd`, Container Apps, Key Vault, App Configuration...) — see "Azure strategy"

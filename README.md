@@ -70,6 +70,8 @@ dotnet run --project src/BlindSpend.AppHost
 
 Aspire starts PostgreSQL (with pgAdmin), Ollama with the `llama3.2` model (first run: about 9 GB for the Ollama image and 2 GB for the model), the API and the React app, injects the connection strings, applies the migrations in Development, and prints the URL of its dashboard (logs, traces, metrics, health). Without a model, the app still runs: AI categorisation is skipped and the assistant answers 503.
 
+On the first visit, create an account: it stays in your local database.
+
 ## Status
 
 - [x] Domain model (transactions, accounts, categories, rules, AI exchange log) with unit tests
@@ -87,4 +89,6 @@ Aspire starts PostgreSQL (with pgAdmin), Ollama with the `llama3.2` model (first
 - [x] Privacy filter, transparency log and AI assistant (`POST /api/questions`, `GET /api/transparency-log`), with tests for every privacy rule
 - [ ] Tink sandbox provider
 - [x] React front end: spending dashboard, transactions with one-click corrections, AI assistant showing what the AI received, transparency log
+- [x] Sign-in: ASP.NET Core Identity with an `HttpOnly`, `SameSite=Strict` session cookie, CSRF header, lockout; every endpoint is protected by default and a test fails if one is left open
+- [ ] Per-user data (today, every signed-in user sees the same transactions)
 - [ ] Azure deployment

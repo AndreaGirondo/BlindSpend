@@ -1,21 +1,51 @@
 @BlindSpend.Api_HostAddress = http://localhost:5034
+# Every route needs a session: run "Sign in", then paste the cookie from its Set-Cookie header here.
+@session = blindspend.session=PASTE_HERE
+
+### Create an account (12 characters minimum)
+POST {{BlindSpend.Api_HostAddress}}/api/auth/register
+X-BlindSpend-Csrf: 1
+Content-Type: application/json
+
+{
+  "email": "demo@example.com",
+  "password": "CHOOSE_A_PASSPHRASE"
+}
+
+### Sign in
+POST {{BlindSpend.Api_HostAddress}}/api/auth/login
+X-BlindSpend-Csrf: 1
+Content-Type: application/json
+
+{
+  "email": "demo@example.com",
+  "password": "CHOOSE_A_PASSPHRASE"
+}
 
 ### Import the last 90 days from the bank (counts only in the response)
 POST {{BlindSpend.Api_HostAddress}}/api/sync
+Cookie: {{session}}
+X-BlindSpend-Csrf: 1
 Accept: application/json
 
 ### Import the last 7 days
 POST {{BlindSpend.Api_HostAddress}}/api/sync?days=7
+Cookie: {{session}}
+X-BlindSpend-Csrf: 1
 Accept: application/json
 
 ### Out of range: returns 400 with a validation problem
 POST {{BlindSpend.Api_HostAddress}}/api/sync?days=0
+Cookie: {{session}}
+X-BlindSpend-Csrf: 1
 Accept: application/json
 
 ### Correct a transaction's category (replace the id with one from pgAdmin)
 # The category becomes final, a rule is created, similar transactions are categorised.
 # 0193a000-0000-7000-8000-000000000004 is the seeded "Groceries" category.
 PUT {{BlindSpend.Api_HostAddress}}/api/transactions/00000000-0000-0000-0000-000000000000/category
+Cookie: {{session}}
+X-BlindSpend-Csrf: 1
 Content-Type: application/json
 
 {
@@ -24,6 +54,8 @@ Content-Type: application/json
 
 ### Ask a budget question (the AI only gets rounded totals; 503 if no model is configured)
 POST {{BlindSpend.Api_HostAddress}}/api/questions
+Cookie: {{session}}
+X-BlindSpend-Csrf: 1
 Content-Type: application/json
 
 {
@@ -32,6 +64,8 @@ Content-Type: application/json
 
 ### Can I afford it? (uses GetMonthlyMargin)
 POST {{BlindSpend.Api_HostAddress}}/api/questions
+Cookie: {{session}}
+X-BlindSpend-Csrf: 1
 Content-Type: application/json
 
 {
@@ -40,4 +74,6 @@ Content-Type: application/json
 
 ### Transparency log: exactly what the AI received, newest first
 GET {{BlindSpend.Api_HostAddress}}/api/transparency-log?take=20
+Cookie: {{session}}
+X-BlindSpend-Csrf: 1
 Accept: application/json

@@ -11,6 +11,7 @@ flowchart LR
     ctrlS("SyncController [REST controller] Starts the import")
     ctrlT("TransactionsController [REST controller] Lists and corrects")
     ctrlR("Categories, Spending, TransparencyLog [REST controllers] Read-only views")
+    auth("Cookie session + CSRF check [ASP.NET Core Identity] Every route except register and login")
     assistant("AssistantService [Microsoft.Extensions.AI] Orchestrates function calling")
     functions("BudgetFunctions [Typed C# functions] The only actions the AI may trigger")
     sync("SyncService [C# service] Imports and deduplicates")
@@ -27,7 +28,9 @@ flowchart LR
   bank("Bank aggregator [Tink in V1]")
   llm("AI model [Ollama locally]")
 
-  web -- "JSON/HTTPS" --> ctrlQ & ctrlS & ctrlT & ctrlR
+  web -- "JSON/HTTPS, session cookie" --> auth
+  auth -- "Signed-in requests" --> ctrlQ & ctrlS & ctrlT & ctrlR
+  auth -- "Checks accounts" --> dbctx
   ctrlQ -- "Forwards" --> assistant
   assistant -- "Runs the call" --> functions
   functions -- "Computes totals" --> dbctx
@@ -60,6 +63,6 @@ flowchart LR
   classDef core fill:#1d1d1f,stroke:#1d1d1f,color:#ffffff
   classDef guard fill:#ffffff,stroke:#0071e3,stroke-width:4px,color:#1d1d1f
   class web,db,bank,llm,l2 ext
-  class ctrlQ,ctrlS,ctrlT,ctrlR,assistant,functions,sync,categ,ml,provider,journal,chat,dbctx,l1 core
+  class auth,ctrlQ,ctrlS,ctrlT,ctrlR,assistant,functions,sync,categ,ml,provider,journal,chat,dbctx,l1 core
   class privacy,l3 guard
 ```

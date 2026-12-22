@@ -17,10 +17,12 @@ public sealed class PostgresFixture : IAsyncLifetime
         await context.Database.MigrateAsync();
     }
 
+    public string ConnectionString => _container.GetConnectionString();
+
     // A new context per unit of work, like in the application.
     public AppDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<AppDbContext>()
-            .UseNpgsql(_container.GetConnectionString())
+            .UseNpgsql(ConnectionString)
             .Options);
 
     public Task DisposeAsync() => _container.DisposeAsync().AsTask();

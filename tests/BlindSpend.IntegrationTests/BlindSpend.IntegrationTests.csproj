@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\BlindSpend.Api\BlindSpend.Api.csproj" />
     <ProjectReference Include="..\..\src\BlindSpend.Infrastructure\BlindSpend.Infrastructure.csproj" />
   </ItemGroup>
 

@@ -55,6 +55,15 @@ erDiagram
     string FunctionCalled
     string PayloadSent
   }
+  APP_USER {
+    guid Id PK
+    string Email
+    string PasswordHash
+    int AccessFailedCount
+    datetime LockoutEnd
+  }
 ```
 
 `AI_EXCHANGE_LOG` has no foreign key: it stores aggregated totals, never a link to an individual transaction.
+
+`APP_USER` (table `AspNetUsers`) is managed by ASP.NET Core Identity and lives in Infrastructure, not in the domain. It is not linked to the other tables yet: per-user data is the next step.
