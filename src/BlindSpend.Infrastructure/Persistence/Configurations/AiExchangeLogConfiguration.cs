@@ -15,6 +15,6 @@ public class AiExchangeLogConfiguration : IEntityTypeConfiguration<AiExchangeLog
         builder.Property(l => l.FunctionCalled).HasMaxLength(100);
         // PayloadSent stays unbounded (text): it must hold exactly what the model received.
 
-        builder.HasIndex(l => l.CreatedAt); // the transparency log is read newest first
+        builder.HasIndex(AppDbContext.OwnerId, nameof(AiExchangeLog.CreatedAt)); // the transparency log is read newest first
     }
 }

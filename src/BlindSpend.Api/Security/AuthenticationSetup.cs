@@ -1,3 +1,4 @@
+using BlindSpend.Application.Common;
 using BlindSpend.Infrastructure.Identity;
 using BlindSpend.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -57,6 +58,9 @@ public static class AuthenticationSetup
                 return Task.CompletedTask;
             };
         });
+
+        services.AddHttpContextAccessor();
+        services.AddScoped<ICurrentUser, HttpContextCurrentUser>();
 
         // Protected by default: an endpoint is public only if it says [AllowAnonymous].
         services.AddAuthorizationBuilder()

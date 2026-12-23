@@ -15,7 +15,7 @@ public class TransactionConfiguration : IEntityTypeConfiguration<Transaction>
 
         builder.Property(t => t.Provider).HasMaxLength(50);
         builder.Property(t => t.ExternalId).HasMaxLength(200);
-        builder.HasIndex(t => new { t.Provider, t.ExternalId }).IsUnique(); // deduplication key
+        builder.HasIndex(t => new { t.AccountId, t.Provider, t.ExternalId }).IsUnique(); // deduplication key: two users may import the same bank
 
         // numeric(19,4): exact, and enough decimals for every ISO 4217 currency (e.g. BHD has 3).
         builder.Property(t => t.Amount).HasPrecision(19, 4);

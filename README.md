@@ -90,5 +90,5 @@ On the first visit, create an account: it stays in your local database.
 - [ ] Tink sandbox provider
 - [x] React front end: spending dashboard, transactions with one-click corrections, AI assistant showing what the AI received, transparency log
 - [x] Sign-in: ASP.NET Core Identity with an `HttpOnly`, `SameSite=Strict` session cookie, CSRF header, lockout; every endpoint is protected by default and a test fails if one is left open
-- [ ] Per-user data (today, every signed-in user sees the same transactions)
+- [x] Per-user data: each user only sees their own accounts, transactions, rules and AI log (EF Core global query filters), tested with two users on the same bank
 - [ ] Azure deployment

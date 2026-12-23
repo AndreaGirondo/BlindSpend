@@ -53,9 +53,12 @@ namespace BlindSpend.Infrastructure.Persistence.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("Provider", "ExternalId")
+                    b.HasIndex("UserId", "Provider", "ExternalId")
                         .IsUnique();
 
                     b.ToTable("Accounts");
@@ -83,9 +86,12 @@ namespace BlindSpend.Infrastructure.Persistence.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("CreatedAt");
+                    b.HasIndex("UserId", "CreatedAt");
 
                     b.ToTable("AiExchangeLogs");
                 });
@@ -186,11 +192,14 @@ namespace BlindSpend.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
 
-                    b.HasIndex("Pattern")
+                    b.HasIndex("UserId", "Pattern")
                         .IsUnique();
 
                     b.ToTable("CategoryRules");
@@ -340,7 +349,7 @@ namespace BlindSpend.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AccountId", "BookingDate");
 
-                    b.HasIndex("Provider", "ExternalId")
+                    b.HasIndex("AccountId", "Provider", "ExternalId")
                         .IsUnique();
 
                     b.ToTable("Transactions");
@@ -475,6 +484,24 @@ namespace BlindSpend.Infrastructure.Persistence.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("BlindSpend.Domain.Accounts.Account", b =>
+                {
+                    b.HasOne("BlindSpend.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BlindSpend.Domain.AiExchanges.AiExchangeLog", b =>
+                {
+                    b.HasOne("BlindSpend.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("BlindSpend.Domain.Categories.Category", b =>
                 {
                     b.HasOne("BlindSpend.Domain.Categories.Category", null)
@@ -488,6 +515,12 @@ namespace BlindSpend.Infrastructure.Persistence.Migrations
                     b.HasOne("BlindSpend.Domain.Categories.Category", null)
                         .WithMany()
                         .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BlindSpend.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

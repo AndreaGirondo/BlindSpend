@@ -12,6 +12,6 @@ public sealed class AppDbContextDesignTimeFactory : IDesignTimeDbContextFactory<
             .UseNpgsql("Host=localhost;Database=blindspend_design")
             .Options;
 
-        return new AppDbContext(options);
+        return new AppDbContext(options, new NoCurrentUser());
     }
 }

@@ -13,7 +13,7 @@ public class AccountConfiguration : IEntityTypeConfiguration<Account>
 
         builder.Property(a => a.Provider).HasMaxLength(50);
         builder.Property(a => a.ExternalId).HasMaxLength(200);
-        builder.HasIndex(a => new { a.Provider, a.ExternalId }).IsUnique(); // deduplication key
+        builder.HasIndex(AppDbContext.OwnerId, nameof(Account.Provider), nameof(Account.ExternalId)).IsUnique(); // deduplication key, per user
 
         builder.Property(a => a.Name).HasMaxLength(200);
         builder.Property(a => a.IbanMasked).HasMaxLength(20); // "FR76 •••• 1234": never a full IBAN

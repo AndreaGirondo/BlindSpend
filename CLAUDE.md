@@ -79,13 +79,15 @@ Never add a reference that points inward-to-outward (e.g. Domain → anything, A
 ## Domain model (V1, agreed)
 
 `Transaction`
-- `Id` (Guid), `AccountId` (Guid), `Provider` (string, e.g. "Tink", "Fake"), `ExternalId` (string) — unique on (`Provider`, `ExternalId`) for deduplication
+- `Id` (Guid), `AccountId` (Guid), `Provider` (string, e.g. "Tink", "Fake"), `ExternalId` (string) — unique on (`AccountId`, `Provider`, `ExternalId`) for deduplication
 - `Amount` (**decimal**, never double; negative = expense, positive = income), `Currency` (ISO 4217, 3 letters)
 - `BookingDate` (DateOnly), `ValueDate` (DateOnly?, nullable)
 - `RawLabel` (string, sensitive), `Merchant` (string?, sensitive)
 - `Mcc` (string?, 4 digits), `ProviderCategory` (string?)
 - `Status` (enum `TransactionStatus`: `Pending`, `Booked`)
 - `CategoryId` (Guid?), `CategorySource` (enum: `Provider`, `Mcc`, `Rule`, `ML`, `AI`, `User`)
+
+`UserId` (owner) is a shadow property set by Infrastructure on `Account`, `CategoryRule` and `AiExchangeLog`: the domain classes do not have it.
 
 `Account` — `Id`, `Provider`, `ExternalId`, `Name`, `IbanMasked` (e.g. `FR76 •••• 1234`, never the full IBAN), `Currency`
 `Category` — `Id`, `Name`, `ParentId` (Guid?, sub-categories)
@@ -134,15 +136,15 @@ cd src/BlindSpend.Web; npm run generate:api; npm test; npm run lint   # front en
 - [x] `POST /api/sync?days=90` endpoint (`SyncController`), counts only in the response
 - [x] Categorisation chain, levels 1–3 (aggregator → MCC → user rules) in `Application/Categorisation`, run after each sync; default categories and MCC mappings seeded by the `SeedReferenceData` migration
 - [x] User corrections: `PUT /api/transactions/{id}/category` (`CategoryCorrectionService`) sets a final `User` category, creates or updates a rule from the label (`RulePattern`, unique per pattern), then re-runs the chain
-- [x] ML.NET, categorisation level 4: `MlStep` + `ICategoryClassifier` (Application), `MlCategoryClassifier` (Infrastructure, singleton, retrained on each run from Provider/Mcc/Rule/User categories, never ML/AI); a prediction is used only from 70 % confidence
+- [x] ML.NET, categorisation level 4: `MlStep` + `ICategoryClassifier` (Application), `MlCategoryClassifier` (Infrastructure, one instance per request so users never share a model, retrained on each run from Provider/Mcc/Rule/User categories, never ML/AI); a prediction is used only from 70 % confidence
 - [x] AI core (`Application/Privacy`, `Application/Assistant`): `PrivacyFilter` (only `IChatClient` consumer — enforced by `PrivacyArchitectureTests`), `PrivacyRounding`, `TransparencyLogger` (logs before each send), categorisation level 5 (`IAiCategorySuggester`: merchant name alone, once per merchant, max 20 per run), `BudgetFunctions` (`GetSpending`, `GetMonthlyMargin`; exact results rounded only by `PrivacyFilter.ToModelPayload`), `AssistantService`
 - [x] Endpoints: `POST /api/questions`, `GET /api/transparency-log`; Ollama (`llama3.2`) in Aspire via connection string `chat`; without it, `UnavailableChatClient` (level 5 skipped, assistant returns 503)
 - [x] React front end (`src/BlindSpend.Web`, run by Aspire): spending dashboard + sync, transactions with corrections, assistant with "what the AI received", transparency log; read endpoints `GET /api/categories`, `/api/transactions?month=`, `/api/spending?month=`; CI job `web` (types up to date, lint, typecheck, tests, build)
 - [x] Privacy hardening: upper bound below 3 transactions, currency in every payload (mixed currencies refused), AI categorisation for card payments only, warnings logged without user data; a corrected rule now re-categorises matching ML, AI and rule-based transactions
-- [ ] Tink sandbox provider (map its transaction type so `CardPayment.Is` no longer relies on the "CB" label prefix)
+- [ ] **Next (to choose with the developer):** Azure deployment, or the Tink sandbox provider (map its transaction type so `CardPayment.Is` no longer relies on the "CB" label prefix)
 - [ ] Known limitation: no currency conversion (totals across currencies are refused, not converted)
 - [x] Authentication, step 1 (`Api/Security`, `AuthController`, `AppUser` in Infrastructure): ASP.NET Core Identity + session cookie, `X-BlindSpend-Csrf` header required on every non-GET request (`CsrfHeaderMiddleware`), lockout after 5 failures, fallback policy = signed in. Public routes are listed in `EndpointProtectionTests`. `ApiApplication.Build` is shared by `Program.cs` and the HTTP tests (`ApiFixture`)
-- [ ] **Authentication, step 2 (next):** per-user data — `UserId` on accounts, rules and AI log, EF Core global query filter, unique indexes per user, one ML.NET model per user. Until then every signed-in user sees the same data: required before any deployment
+- [x] Authentication, step 2 — per-user data: `AppDbContext` sets the owner (`UserId`, shadow property) on accounts, rules and AI log entries when saving, and filters every query by `ICurrentUser` (from the cookie); transactions follow their account. `DataOwnershipTests` fails if a new entity is neither filtered nor listed as shared. Raw SQL and `IgnoreQueryFilters` bypass the filters: do not use them on personal data
 - [x] A pending transaction takes the bank's final amount and value date when it becomes booked (`Transaction.Book`)
 - [x] Root README (pitch, privacy model, architecture, status) — keep its Status section in sync with this list
 - [ ] Azure deployment (`azd`, Container Apps, Key Vault, App Configuration...) — see "Azure strategy"

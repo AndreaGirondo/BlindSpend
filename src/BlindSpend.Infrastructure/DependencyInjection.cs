@@ -39,8 +39,8 @@ public static class DependencyInjection
         services.AddScoped<IBudgetQueries, BudgetQueries>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
-        // One model for the whole app: trained on each categorisation run, used by every request.
-        services.AddSingleton<ICategoryClassifier, MlCategoryClassifier>();
+        // Scoped, never shared: trained on each categorisation run with the current user's transactions only.
+        services.AddScoped<ICategoryClassifier, MlCategoryClassifier>();
 
         AddChatClient(services, configuration);
 

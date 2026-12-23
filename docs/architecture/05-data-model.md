@@ -2,6 +2,9 @@
 
 ```mermaid
 erDiagram
+  APP_USER ||--o{ ACCOUNT : "owns"
+  APP_USER ||--o{ CATEGORY_RULE : "owns"
+  APP_USER ||--o{ AI_EXCHANGE_LOG : "owns"
   ACCOUNT ||--o{ TRANSACTION : "contains"
   CATEGORY ||--o{ TRANSACTION : "classifies"
   CATEGORY ||--o{ CATEGORY : "parent of"
@@ -11,6 +14,7 @@ erDiagram
 
   ACCOUNT {
     guid Id PK
+    guid UserId FK
     string Provider
     string ExternalId
     string Name
@@ -45,11 +49,13 @@ erDiagram
   }
   CATEGORY_RULE {
     guid Id PK
+    guid UserId FK
     string Pattern
     guid CategoryId FK
   }
   AI_EXCHANGE_LOG {
     guid Id PK
+    guid UserId FK
     datetime CreatedAt
     string Question
     string FunctionCalled
@@ -64,6 +70,6 @@ erDiagram
   }
 ```
 
-`AI_EXCHANGE_LOG` has no foreign key: it stores aggregated totals, never a link to an individual transaction.
+`AI_EXCHANGE_LOG` has no foreign key to transactions: it stores aggregated totals, never a link to an individual transaction.
 
-`APP_USER` (table `AspNetUsers`) is managed by ASP.NET Core Identity and lives in Infrastructure, not in the domain. It is not linked to the other tables yet: per-user data is the next step.
+`APP_USER` (table `AspNetUsers`) is managed by ASP.NET Core Identity and lives in Infrastructure, not in the domain. Every query is filtered by the signed-in user; transactions follow the owner of their account. Categories and MCC mappings are shared by everyone.
